@@ -94,10 +94,15 @@ pub fn sleeper() -> Cmd {
 
 /// A load that starts a grandchild in its own process group and writes that pid to a file, so a
 /// test can prove the whole group is killed, not just the child.
+///
+/// The shell ends as a second sleep and never waits for the first. When it sat in `wait`, a kill
+/// of the group could end the grandchild first, and the shell then reaped it before it died
+/// itself: the test, which adopts orphans, found no child to wait for (45 of 200 runs beside 16
+/// busy processes on 4/12/2026, none of 200 this way).
 pub fn family(dir: &Path) -> (Cmd, PathBuf) {
     let file = dir.join("grandchild.pid");
     let cmd = sh(&format!(
-        "/usr/bin/sleep 30 & echo $! > '{}'; wait",
+        "/usr/bin/sleep 30 & echo $! > '{}'; exec /usr/bin/sleep 30",
         file.display()
     ));
     (cmd, file)
