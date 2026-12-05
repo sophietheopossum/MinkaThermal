@@ -15,6 +15,9 @@ doctest = false
 [dependencies]
 # MinkaDE's log line (minka-note/, at the top of the checkout): one write(2) each.
 minka-note = { path = "../minka-note" }
+# Where minka-settings.json is under a home directory (src/paths.rs): one place for every
+# Minka app and the compositor. It brings in nothing but serde_json, which is here already.
+minka-settings = { path = "../minka-settings" }
 libc = "0.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

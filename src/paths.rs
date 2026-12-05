@@ -59,7 +59,8 @@ impl Paths {
                 .map(|r| r.join("minka-thermal.sock"))
                 .unwrap_or(beside),
         };
-        let settings = home.map(|h| h.join(".config/minka-settings.json"));
+        // Under the home it is handed, where every Minka app and the compositor have it.
+        let settings = home.map(|h| minka_settings::path_in(&h));
         Ok(Paths::with(state, socket, settings))
     }
 
