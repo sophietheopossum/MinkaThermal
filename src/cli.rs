@@ -884,10 +884,6 @@ fn status(paths: &Paths, root: &Path, json: bool) -> i32 {
     EXIT_OK
 }
 
-fn pct(fraction: f64) -> String {
-    format!("{:.1} %", fraction * 100.0)
-}
-
 /// The §12.2 summary.
 pub fn format_status(s: &State, alive: bool) -> String {
     let mut lines = Vec::new();
@@ -994,7 +990,12 @@ pub fn format_status(s: &State, alive: bool) -> String {
         evidence += &format!(" (light-load on {})", c.e2_days.len());
     }
     if let Some(p) = &s.last_plateau {
-        evidence += &format!(" · last build {} {:.1} °C {}", p.label, p.t_ss, pct(p.duty));
+        evidence += &format!(
+            " · last build {} {:.1} °C {}",
+            p.label,
+            p.t_ss,
+            present::pct(p.duty)
+        );
         if let Some(fan) = p.fan {
             evidence += &format!(" fan {fan}");
         }
@@ -1309,7 +1310,7 @@ fn sensors(paths: &Paths, root: &Path) -> i32 {
     let busy = a
         .zip(s.cpu_times())
         .and_then(|(a, b)| busy_fraction(&a, &b))
-        .map_or("?".to_owned(), pct);
+        .map_or("?".to_owned(), present::pct);
 
     let mut t = String::new();
     t += "MinkaThermal sensors (read only)\n";
