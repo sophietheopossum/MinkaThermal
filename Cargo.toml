@@ -20,6 +20,8 @@ minka-note = { path = "../minka-note" }
 minka-settings = { path = "../minka-settings" }
 # The store's files, saved whole or not at all (src/store.rs, `atomic_write`). std only.
 minka-save = { path = "../minka-save" }
+# A day as a count of days and back, and the d/M/yyyy form (src/clock.rs). std only.
+minka-time = { path = "../minka-time" }
 libc = "0.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
