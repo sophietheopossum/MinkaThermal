@@ -776,14 +776,7 @@ pub fn find_gui(
 
 /// `$XDG_STATE_HOME/minka/minka-thermal-ui.log`, default `~/.local/state/minka/`.
 pub fn ui_log_path(env: &dyn Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
-    let state_home = env("XDG_STATE_HOME")
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .or_else(|| {
-            env("HOME")
-                .filter(|h| !h.is_empty())
-                .map(|h| PathBuf::from(h).join(".local/state"))
-        })?;
+    let state_home = minka_dirs::Dirs::of(env).state_home()?;
     Some(state_home.join("minka/minka-thermal-ui.log"))
 }
 

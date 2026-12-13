@@ -31,18 +31,17 @@ impl Paths {
     /// state.json is `$MINKA_THERMAL_STATE`, else `$XDG_STATE_HOME/minka-thermal/state.json`, else
     /// `~/.local/state/minka-thermal/state.json`; the socket is `$MINKA_THERMAL_SOCKET`, else
     /// beside a store moved by `$MINKA_THERMAL_STATE`, else `$XDG_RUNTIME_DIR/minka-thermal.sock`.
-    /// Empty values count as unset, and so do relative XDG values, as the XDG spec says.
+    /// Empty values count as unset, and the state and runtime directories are `minka-dirs`',
+    /// which passes over a relative value as the XDG spec says.
     pub fn from_env(get: impl Fn(&str) -> Option<OsString>) -> Result<Paths, String> {
         let var = |k: &str| get(k).filter(|v| !v.is_empty()).map(PathBuf::from);
-        let xdg = |k: &str| var(k).filter(|p| p.is_absolute());
-        let home = var("HOME");
+        let dirs = minka_dirs::Dirs::of(&get);
 
         let moved = var("MINKA_THERMAL_STATE");
-        let state = match (&moved, xdg("XDG_STATE_HOME"), &home) {
-            (Some(p), _, _) => p.clone(),
-            (None, Some(x), _) => x.join("minka-thermal/state.json"),
-            (None, None, Some(h)) => h.join(".local/state/minka-thermal/state.json"),
-            (None, None, None) => {
+        let state = match (&moved, dirs.state_home()) {
+            (Some(p), _) => p.clone(),
+            (None, Some(state_home)) => state_home.join("minka-thermal/state.json"),
+            (None, None) => {
                 return Err("HOME is not set and neither is MINKA_THERMAL_STATE".to_owned());
             }
         };
@@ -55,12 +54,13 @@ impl Paths {
         let socket = match (var("MINKA_THERMAL_SOCKET"), &moved) {
             (Some(s), _) => s,
             (None, Some(_)) => beside,
-            (None, None) => xdg("XDG_RUNTIME_DIR")
+            (None, None) => dirs
+                .runtime_dir()
                 .map(|r| r.join("minka-thermal.sock"))
                 .unwrap_or(beside),
         };
         // Under the home it is handed, where every Minka app and the compositor have it.
-        let settings = home.map(|h| minka_settings::path_in(&h));
+        let settings = var("HOME").map(|h| minka_settings::path_in(&h));
         Ok(Paths::with(state, socket, settings))
     }
 
