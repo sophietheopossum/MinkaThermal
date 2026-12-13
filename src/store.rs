@@ -13,10 +13,10 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use std::fmt;
-use std::fs::{self, DirBuilder, File, OpenOptions};
+use std::fs::{self, DirBuilder, File, OpenOptions, Permissions};
 use std::io::{self, Write};
 use std::os::fd::AsRawFd;
-use std::os::unix::fs::{DirBuilderExt, FileExt, OpenOptionsExt};
+use std::os::unix::fs::{DirBuilderExt, FileExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
@@ -94,24 +94,13 @@ fn sync_dir(file: &Path) -> io::Result<()> {
     File::open(dir)?.sync_all()
 }
 
-/// Write `<file>.tmp`, fsync it, rename it over `file`, fsync the directory: a reader sees the
-/// old file or the new one, never a torn one, and a crash cannot leave an empty file behind.
+/// Saves `bytes` as `file` with minka-save (a temporary file, synced, renamed over `file`, and
+/// the directory synced): a reader sees the old file or the new one, never a torn one, and a
+/// crash cannot leave an empty file behind. Mode 0600, whatever the file was before.
 pub fn atomic_write(file: &Path, bytes: &[u8]) -> io::Result<()> {
-    let mut name = file.file_name().unwrap_or_default().to_os_string();
-    name.push(".tmp");
-    let tmp = file.with_file_name(name);
-    {
-        let mut f = OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(0o600)
-            .open(&tmp)?;
-        f.write_all(bytes)?;
-        f.sync_all()?;
-    }
-    fs::rename(&tmp, file)?;
-    sync_dir(file)
+    minka_save::Save::to(file)
+        .keeping(Some(Permissions::from_mode(0o600)))
+        .replace(|f| f.write_all(bytes))
 }
 
 /// Writes state.json only when it changed. The comparison leaves `updated_at` out, or every
@@ -539,7 +528,11 @@ mod tests {
         assert_eq!(state.updated_at.utc, "2026-12-03T14:05:10Z");
         let first = fs::read_to_string(&paths.state).unwrap();
         assert!(first.contains("\"updated_at\""));
-        assert!(!dir.join("store/state.json.tmp").exists());
+        // The save leaves no temporary file beside it.
+        assert!(fs::read_dir(&paths.dir).unwrap().all(|entry| {
+            let name = entry.unwrap().file_name();
+            !name.to_string_lossy().ends_with(".part")
+        }));
 
         // Only the time moved: no write, and the stamp stays that of the bytes on disk.
         assert!(
