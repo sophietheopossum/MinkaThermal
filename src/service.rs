@@ -845,7 +845,7 @@ impl Service {
         }
     }
 
-    /// MinkaSyu's `handle_line` shape: parse, dispatch (a panic answers `internal` instead of
+    /// MinkaSyu's `handle` shape: parse, dispatch (a panic answers `internal` instead of
     /// ending the service), write and broadcast what changed, then reply when there is an id.
     fn handle_line(&mut self, k: usize, line: &[u8]) {
         let now = self.clock.now();

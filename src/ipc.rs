@@ -1,4 +1,5 @@
-//! The socket protocol (§12.3): NDJSON over a Unix socket, in MinkaSyu's `handle_line` shape.
+//! The socket protocol (§12.3): NDJSON over a Unix socket, in the shape MinkaSyu's core has on its
+//! stdio (`minka_ipc::server`), but strict: a line that cannot be read is answered too.
 //!
 //! - request: `{"id":1,"method":"…","params":{…}}`; a request with no id gets no reply;
 //! - reply: `{"id":1,"result":…}` or `{"id":1,"error":{"code":"…","message":"…"}}`;
