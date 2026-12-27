@@ -24,6 +24,7 @@ use crate::sampler::{self, ProcSnapshot, Row, Sampler, top_consumers};
 use crate::sensors::{ConfigRead, StaticInfo};
 use crate::store::{self, Store, StoreError, StoreLock};
 use crate::{SCHEMA, note, present};
+use minka_save::Followed;
 use serde_json::{Value, json};
 use std::fs;
 use std::io;
@@ -31,7 +32,6 @@ use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
 use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::Path;
-use std::time::SystemTime;
 
 const NS: i64 = 1_000_000_000;
 /// The config, lid and chassis poll (§12.1). The sampler times its own config reads; this one
@@ -270,7 +270,7 @@ pub struct Service {
     next_poll_ns: i64,
     /// While a check runs: when config and lid are next read.
     next_check_edge_ns: i64,
-    settings_mtime: Option<SystemTime>,
+    settings_file: Followed,
     last_ac: Option<bool>,
     last_lid: Option<bool>,
     /// A failed state.json write has been logged; the next ones stay quiet until one succeeds.
@@ -396,7 +396,9 @@ impl Service {
         engine.state.boot_id = info.boot_id.clone();
         engine.state.started_at = Some(now.stamp());
 
-        let settings_mtime = mtime(paths.settings.as_deref());
+        // Read above: the first look is behind it.
+        let settings_file = Followed::new(paths.settings.clone());
+        settings_file.changed();
         let mut service = Service {
             paths: paths.clone(),
             clock,
@@ -420,7 +422,7 @@ impl Service {
             burn_hung_up: None,
             next_poll_ns: now.mono_ns + POLL_NS,
             next_check_edge_ns: 0,
-            settings_mtime,
+            settings_file,
             last_ac: None,
             last_lid: None,
             state_failing: false,
@@ -683,18 +685,13 @@ impl Service {
         }
     }
 
-    /// `thermal.chassis`, re-read when the settings file's mtime moves (or always, for
+    /// `thermal.chassis`, re-read when the settings file has changed (or always, for
     /// `settings.reload`).
     fn poll_settings(&mut self, force: bool, now: &Moment) {
-        let Some(path) = self.paths.settings.clone() else {
-            return;
-        };
-        let m = mtime(Some(&path));
-        if !force && m == self.settings_mtime {
+        if !self.settings_file.changed() && !force {
             return;
         }
-        self.settings_mtime = m;
-        let setting = profile::read_chassis_setting(Some(&path));
+        let setting = profile::read_chassis_setting(self.paths.settings.as_deref());
         let engine = &mut self.watch.engine;
         let chassis = profile::resolve_chassis(setting, &engine.machine.info);
         if (chassis, setting) != (engine.machine.chassis, engine.machine.setting) {
@@ -1297,9 +1294,6 @@ fn recent_records(paths: &Paths, now: &Moment) -> Vec<Record> {
     out
 }
 
-fn mtime(path: Option<&Path>) -> Option<SystemTime> {
-    fs::metadata(path?).and_then(|m| m.modified()).ok()
-}
 
 /// An optional `yyyy-mm-dd` parameter.
 fn date_param(params: &Value, name: &str) -> Result<Option<Date>, IpcError> {
